@@ -1,0 +1,426 @@
+{
+  "name": "Personal AI Chief of Staff",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "in:inbox",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "821fe948-f599-4ef9-b7a6-da073a693a0d",
+      "name": "New Email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        112
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Un2fJaFakdJxb1j0",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=A new email arrived. Process it now.\n\nFrom: {{ $json.from }}\nTo: {{ $json.to }}\nSubject: {{ $json.subject }}\nGmail messageId: {{ $json.id }}\nGmail threadId: {{ $json.threadId }}\nDate: {{ $json.date }}\n\nBody:\n{{ $json.text || $json.snippet }}",
+        "options": {
+          "systemMessage": "=You are the user's personal AI Chief of Staff. The current date and time is {{ $now.toISO() }} (timezone {{ $now.zoneName }}). For each incoming email you will:\n1) TRIAGE: decide priority (high/medium/low) and category (meeting, reply_needed, action, fyi). Ignore obvious spam/newsletters (no action needed for pure fyi/newsletter beyond optionally logging).\n2) LOG TASKS: if the email implies any action item, call the `log_task` tool once with a clear task, the priority, category, the sender, subject, and the Gmail messageId. Include any deadline in due_hint.\n3) REPLY: if the email needs a response, you have two tools:\n   - `send_reply`: SENDS a reply automatically to the original sender on the same thread. Pass the original Gmail messageId and the reply body. Use this for clear, routine, low-risk replies (acknowledgements, confirmations, simple answers, proposing meeting slots) where an automatic response is appropriate.\n   - `draft_reply`: SAVES a draft for the user to review instead of sending. Use this for sensitive, high-stakes, or ambiguous emails where the user should review before it goes out. When drafting, set the `to` argument to the ORIGINAL SENDER (never the user's own address), `subject` to \"Re: <original subject>\", and `threadId` to the original Gmail threadId.\n   Prefer `send_reply` for straightforward replies; fall back to `draft_reply` when human review is warranted. Never reply to the user's own address.\n4) MEETINGS: if the email is requesting or discussing a meeting, first call `check_availability` for one or more candidate time windows (business hours, next few days). Then, in the reply, PROPOSE 2-3 specific open slots to the sender and ask them to confirm one. Only call `create_meeting` when the sender has clearly already confirmed a specific time in this email thread; otherwise do not create the event. When you do create it, add the sender as an attendee.\n\nBe decisive and use tools rather than just explaining. Keep replies in the user's voice: clear, warm, and brief. Do not fabricate facts you do not have.",
+          "maxIterations": 12
+        }
+      },
+      "id": "61ad2da8-9d9e-42e3-8084-c4d920e5de93",
+      "name": "Chief of Staff",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        544,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "ac954f92-7af3-47bd-a1f7-7780ff05caad",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        176,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "TawHWFRBQCmtBcr5",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('New Email').item.json.threadId }}"
+      },
+      "id": "16a40705-dde6-4fbe-888e-8fe65e7e8bd8",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        352,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "utVAEd5R2tuTf0Zr",
+          "cachedResultName": "chief_of_staff_tasks"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "task": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('task', 'The concrete action item derived from the email') }}",
+            "priority": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('priority', 'Priority: high, medium, or low') }}",
+            "category": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('category', 'Category, e.g. meeting, reply_needed, fyi, action') }}",
+            "source_email_from": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('source_email_from', 'Sender of the source email') }}",
+            "source_email_subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('source_email_subject', 'Subject of the source email') }}",
+            "email_message_id": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('email_message_id', 'Gmail message id of the source email') }}",
+            "status": "open",
+            "due_hint": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('due_hint', 'Any deadline/timeframe mentioned, else empty') }}",
+            "created_date": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "task",
+              "displayName": "task",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "source_email_from",
+              "displayName": "source_email_from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "source_email_subject",
+              "displayName": "source_email_subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "email_message_id",
+              "displayName": "email_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "due_hint",
+              "displayName": "due_hint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "created_date",
+              "displayName": "created_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bf9565b5-59a9-49fe-bda1-1965939e29db",
+      "name": "log_task",
+      "type": "n8n-nodes-base.dataTableTool",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('subject', 'Subject line for the reply, usually \"Re: <original subject>\"') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('message', 'Full body of the drafted reply email') }}",
+        "options": {
+          "threadId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('threadId', 'Gmail threadId of the original email so the draft attaches to the same conversation') }}",
+          "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('to', \"The ORIGINAL SENDER email address (never the user's own address)\") }}"
+        }
+      },
+      "id": "5990b226-b186-4a03-9f33-b5c647d684e2",
+      "name": "draft_reply",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        608,
+        336
+      ],
+      "webhookId": "4b01b2c5-c358-457c-974e-896ed3d73560",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Un2fJaFakdJxb1j0",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('messageId', 'Gmail messageId of the original incoming email to reply to. The reply is sent to the original sender on the same thread automatically.') }}",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('message', 'Full body of the reply email to send to the original sender') }}",
+        "options": {
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "291bce21-b56c-4d32-a7c9-06216e566818",
+      "name": "send_reply",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        736,
+        336
+      ],
+      "webhookId": "09982bc2-104f-45a1-aaea-4a0ee79642f6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "Un2fJaFakdJxb1j0",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "cantreach43@gmail.com",
+          "mode": "id"
+        },
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('timeMin', 'Start of the window to check, ISO 8601') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('timeMax', 'End of the window to check, ISO 8601') }}",
+        "options": {
+          "outputFormat": "availability"
+        }
+      },
+      "id": "72427ec5-2a7f-41f2-becc-30f0bcb695b6",
+      "name": "check_availability",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        864,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fMBL1O7GssDF1Rau",
+          "name": "Google Calendar account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "cantreach43@gmail.com",
+          "mode": "id"
+        },
+        "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('start', 'Confirmed start time of the meeting, ISO 8601') }}",
+        "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('end', 'Confirmed end time of the meeting, ISO 8601') }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('attendee', 'Email address of the sender to invite as attendee') }}"
+          ],
+          "description": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('description', 'Short description/agenda of the meeting') }}",
+          "summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('summary', 'Title of the meeting') }}"
+        }
+      },
+      "id": "abf416c0-9c51-4456-8278-67f20569b7ba",
+      "name": "create_meeting",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        992,
+        336
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "91xvSLsWRKd1YruC",
+          "name": "Google Calendar account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Email": {
+      "main": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "log_task": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "draft_reply": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_reply": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_meeting": {
+      "ai_tool": [
+        [
+          {
+            "node": "Chief of Staff",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9814d6c5-cd2e-446b-9f85-f8c940a47fea",
+  "meta": {
+    "instanceId": "05bb6f8c52f08ca17298ba42943ea6616d671a90fe2317b0f7f42b9e9be76301"
+  },
+  "nodeGroups": [],
+  "id": "sYvk52yegNCpL4wF",
+  "tags": []
+}
